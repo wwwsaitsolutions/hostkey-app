@@ -30,6 +30,7 @@ import {
   LogOut,
   User,
   CreditCard,
+  Rocket,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import BeachPickerModal from '@/components/admin/BeachPickerModal';
@@ -801,6 +802,24 @@ function ToastStack({ toasts, onDismiss }: { toasts: ToastItem[]; onDismiss: (id
 /* Κύρια Σελίδα Admin                                                 */
 /* ------------------------------------------------------------------ */
 
+const PUBLISH_PROPERTY_KEY = 'hostkey_publish_property';
+
+function publishStatusHint(status: string | null | undefined, active: boolean, covered: number, owned: number): string {
+  if (active) {
+    return `Η συνδρομή σας καλύπτει ${covered} από ${owned} καταλύματα. Πατήστε «Δημοσίευση καταλύματος» για να καλυφθούν όλα.`;
+  }
+  switch (status) {
+    case 'past_due':
+    case 'unpaid':
+      return 'Η τελευταία πληρωμή απέτυχε. Ενημερώστε τον τρόπο πληρωμής ή δημοσιεύστε ξανά με νέα συνδρομή.';
+    case 'canceled':
+    case 'incomplete_expired':
+      return 'Η συνδρομή σας έχει λήξει. Δημοσιεύστε ξανά για να ενεργοποιηθούν οι οδηγοί σας.';
+    default:
+      return 'Μπορείτε να επεξεργαστείτε και να αποθηκεύσετε ελεύθερα. Η δημοσίευση κοστίζει €5/μήνα ή €50/έτος ανά κατάλυμα.';
+  }
+}
+
 export default function AdminPage() {
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
@@ -824,6 +843,8 @@ export default function AdminPage() {
   const [subscriptionLoading, setSubscriptionLoading] = useState(true);
   const [redirectingStripe, setRedirectingStripe] = useState(false);
   const [openingPortal, setOpeningPortal] = useState(false);
+  const [publishModalOpen, setPublishModalOpen] = useState(false);
+  const [publishing, setPublishing] = useState(false);
 
   const [places, setPlaces] = useState<PlaceItem[]>([]);
   const [loadingPlaces, setLoadingPlaces] = useState(false);
@@ -957,7 +978,9 @@ export default function AdminPage() {
       if (cancelled) return;
 
       if (sessionId && isActiveSubscriptionStatus(row?.subscription_status)) {
-        pushToast('success', 'Η συνδρομή σας ενεργοποιήθηκε! Όλες οι λειτουργίες είναι πλέον διαθέσιμες.');
+        pushToast('success', 'Η πληρωμή ολοκληρώθηκε — το κατάλυμά σας δημοσιεύτηκε και ο οδηγός είναι πλέον live!');
+      } else if (sessionId) {
+        pushToast('error', 'Η πληρωμή επεξεργάζεται ακόμη. Ανανεώστε τη σελίδα σε λίγο για να δείτε την κατάσταση δημοσίευσης.');
       } else if (params.get('canceled') === 'true') {
         pushToast('error', 'Η πληρωμή ακυρώθηκε. Δεν έγινε καμία χρέωση.');
       }
@@ -973,9 +996,13 @@ export default function AdminPage() {
   }, [user, isMasterAdmin, loadSubscription, authHeaders, pushToast]);
 
   const hasActiveSubscription = isActiveSubscriptionStatus(subscription?.subscription_status);
-  /** Master Admin: πλήρης πρόσβαση. Οικοδεσπότες: μόνο με ενεργή πληρωμένη συνδρομή (χωρίς δοκιμή). */
-  const hasAccess = isMasterAdmin || hasActiveSubscription;
   const coveredProperties = subscription?.quantity ?? 0;
+  /**
+   * Οι οικοδεσπότες μπαίνουν πάντα στον χώρο εργασίας τους. Η πληρωμή ζητείται μόνο στη «Δημοσίευση καταλύματος».
+   * Ένα κατάλυμα είναι δημοσιευμένο (ο οδηγός επισκεπτών είναι live) όταν υπάρχει ενεργή συνδρομή που καλύπτει
+   * όλα τα καταλύματα του οικοδεσπότη. Ο Master Admin είναι πάντα δημοσιευμένος.
+   */
+  const isPublished = isMasterAdmin || (hasActiveSubscription && propertyList.length <= Math.max(coveredProperties, 1));
 
   const handleLogout = async () => {
     if (typeof window !== 'undefined') {
@@ -1026,7 +1053,11 @@ export default function AdminPage() {
     setPropertyList(list);
 
     if (list.length > 0) {
-      handleSelectProperty(list[0].id);
+      // Μετά την επιστροφή από το Stripe, επανεπιλογή του καταλύματος που δημοσιεύτηκε.
+      const preferred = typeof window !== 'undefined' ? sessionStorage.getItem(PUBLISH_PROPERTY_KEY) : null;
+      if (preferred) sessionStorage.removeItem(PUBLISH_PROPERTY_KEY);
+      const target = list.find((p) => p.id === preferred) ?? list[0];
+      handleSelectProperty(target.id);
     } else {
       setForm(emptyForm());
     }
@@ -1150,13 +1181,10 @@ export default function AdminPage() {
       return;
     }
 
-    if (!hasAccess) {
-      pushToast('error', 'Απαιτείται ενεργή συνδρομή για την αποθήκευση αλλαγών.');
-      return;
-    }
-
-    // Νέο κατάλυμα πέρα από όσα καλύπτει η συνδρομή → αύξηση ποσότητας (αναλογική χρέωση).
-    const exceedsCoverage = !isMasterAdmin && !form.id && propertyList.length + 1 > coveredProperties;
+    // Χωρίς ενεργή συνδρομή η αποθήκευση γίνεται κανονικά (πρόχειρο) — η πληρωμή ζητείται στη «Δημοσίευση καταλύματος».
+    // Με ενεργή συνδρομή: νέο κατάλυμα πέρα από όσα καλύπτει η συνδρομή → αύξηση ποσότητας (αναλογική χρέωση),
+    // ώστε όλοι οι live οδηγοί να παραμένουν καλυμμένοι.
+    const exceedsCoverage = !isMasterAdmin && hasActiveSubscription && !form.id && propertyList.length + 1 > coveredProperties;
     if (exceedsCoverage) {
       const nextCount = propertyList.length + 1;
       const interval: BillingInterval = subscription?.billing_interval === 'year' ? 'year' : 'month';
@@ -1207,7 +1235,7 @@ export default function AdminPage() {
     form,
     agreedTerms,
     user?.id,
-    hasAccess,
+    hasActiveSubscription,
     isMasterAdmin,
     propertyList.length,
     coveredProperties,
@@ -1280,6 +1308,9 @@ export default function AdminPage() {
 
   const handleStripeCheckout = async (interval: BillingInterval, quantity: number) => {
     setRedirectingStripe(true);
+    if (form.id && typeof window !== 'undefined') {
+      sessionStorage.setItem(PUBLISH_PROPERTY_KEY, form.id);
+    }
     try {
       const res = await fetch('/api/stripe/checkout', {
         method: 'POST',
@@ -1300,6 +1331,47 @@ export default function AdminPage() {
     } catch (err: unknown) {
       pushToast('error', err instanceof Error ? err.message : 'Σφάλμα σύνδεσης με το Stripe.');
       setRedirectingStripe(false);
+    }
+  };
+
+  /** «Δημοσίευση καταλύματος»: πληρωμή μέσω Stripe Checkout ή επέκταση της ενεργής συνδρομής. */
+  const handlePublish = async () => {
+    if (isMasterAdmin) return;
+    if (!form.id) {
+      pushToast('error', 'Αποθηκεύστε πρώτα το κατάλυμα («Δημιουργία Καταλύματος») και μετά δημοσιεύστε το.');
+      return;
+    }
+    if (isPublished) {
+      pushToast('success', 'Το κατάλυμα είναι ήδη δημοσιευμένο και ο οδηγός είναι live.');
+      return;
+    }
+    if (!hasActiveSubscription) {
+      setPublishModalOpen(true);
+      return;
+    }
+
+    // Ενεργή συνδρομή που δεν καλύπτει όλα τα καταλύματα → αύξηση ποσότητας με αναλογική χρέωση.
+    const interval: BillingInterval = subscription?.billing_interval === 'year' ? 'year' : 'month';
+    const per = interval === 'year' ? 'έτος' : 'μήνα';
+    const nextCount = propertyList.length;
+    const ok = window.confirm(
+      `Η συνδρομή σας καλύπτει ${coveredProperties} ${coveredProperties === 1 ? 'κατάλυμα' : 'καταλύματα'}. ` +
+        `Για τη δημοσίευση θα αυξηθεί σε ${nextCount} × ${formatEuro(PRICE_PER_PROPERTY_CENTS[interval])} / ${per} ` +
+        `(${formatEuro(PRICE_PER_PROPERTY_CENTS[interval] * nextCount)} / ${per}), με αναλογική χρέωση για την τρέχουσα περίοδο. Συνέχεια;`,
+    );
+    if (!ok) return;
+
+    setPublishing(true);
+    try {
+      const res = await fetch('/api/stripe/quantity', { method: 'POST', headers: await authHeaders() });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || 'Αδυναμία ενημέρωσης της συνδρομής.');
+      await loadSubscription();
+      pushToast('success', `Το κατάλυμα δημοσιεύτηκε! Η συνδρομή σας καλύπτει πλέον ${result.quantity} καταλύματα.`);
+    } catch (err: unknown) {
+      pushToast('error', err instanceof Error ? err.message : 'Σφάλμα σύνδεσης με το Stripe.');
+    } finally {
+      setPublishing(false);
     }
   };
 
@@ -1336,59 +1408,6 @@ export default function AdminPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F7F4EC]">
         <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
-      </div>
-    );
-  }
-
-  if (!hasAccess) {
-    return (
-      <div className="min-h-screen bg-[#F7F4EC] pb-16 text-stone-900">
-        <ToastStack toasts={toasts} onDismiss={dismissToast} />
-        <div className="border-b border-stone-200/60 bg-[#F7F4EC]/95">
-          <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-5">
-            <div className="flex items-center gap-3">
-              <Link href="/" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-700 text-white shadow-md" title="Αρχική Σελίδα">
-                <Sparkles className="h-5 w-5" />
-              </Link>
-              <div>
-                <h1 className="text-lg font-bold tracking-tight text-stone-900">Πίνακας Ελέγχου Hostkey</h1>
-                <p className="flex items-center gap-1.5 text-xs text-stone-500">
-                  <User className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>{user?.email}</span>
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-50"
-              title="Αποσύνδεση"
-            >
-              <LogOut className="h-4 w-4" />
-              <span className="hidden sm:inline">Αποσύνδεση</span>
-            </button>
-          </div>
-        </div>
-
-        <SubscriptionPaywall
-          ownedProperties={propertyList.length}
-          previousStatus={subscription?.subscription_status}
-          redirecting={redirectingStripe}
-          onCheckout={handleStripeCheckout}
-        />
-
-        {subscription?.stripe_customer_id && (
-          <div className="mx-auto mt-4 max-w-3xl px-5 text-center">
-            <button
-              type="button"
-              onClick={handleOpenBillingPortal}
-              disabled={openingPortal}
-              className="text-xs font-semibold text-stone-500 underline-offset-2 hover:text-stone-800 hover:underline disabled:opacity-60"
-            >
-              {openingPortal ? 'Άνοιγμα…' : 'Διαχείριση τρόπου πληρωμής & τιμολογίων'}
-            </button>
-          </div>
-        )}
       </div>
     );
   }
@@ -1590,6 +1609,47 @@ export default function AdminPage() {
               {openingPortal ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CreditCard className="h-3.5 w-3.5" />}
               Διαχείριση Συνδρομής
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Κατάσταση δημοσίευσης για οικοδεσπότες χωρίς ενεργή/επαρκή συνδρομή */}
+      {!isMasterAdmin && !isPublished && (
+        <div className="mx-auto max-w-5xl px-5 pt-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 shadow-sm shadow-stone-900/5">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                <AlertCircle className="h-4.5 w-4.5" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-stone-900">Μη δημοσιευμένο · Ο οδηγός δεν είναι ακόμη ορατός στους επισκέπτες</p>
+                <p className="text-xs text-stone-600">
+                  {publishStatusHint(subscription?.subscription_status, hasActiveSubscription, coveredProperties, propertyList.length)}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {!hasActiveSubscription && subscription?.stripe_customer_id && (
+                <button
+                  type="button"
+                  onClick={handleOpenBillingPortal}
+                  disabled={openingPortal}
+                  className="flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-60"
+                >
+                  {openingPortal ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CreditCard className="h-3.5 w-3.5" />}
+                  Τρόπος πληρωμής & τιμολόγια
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handlePublish}
+                disabled={publishing || redirectingStripe}
+                className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {publishing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Rocket className="h-3.5 w-3.5" />}
+                Δημοσίευση καταλύματος
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -2011,16 +2071,66 @@ export default function AdminPage() {
             <p className="hidden text-xs text-stone-500 sm:block">
               {form.id ? `Επεξεργασία καταλύματος: ${form.name}` : 'Δημιουργία νέου καταλύματος.'}
             </p>
+            {!isMasterAdmin && (
+              isPublished ? (
+                <span className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-700">
+                  <CheckCircle2 className="h-4 w-4" />
+                  Δημοσιευμένο
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handlePublish}
+                  disabled={publishing || redirectingStripe || saving}
+                  title={form.id ? undefined : 'Αποθηκεύστε πρώτα το κατάλυμα'}
+                  className="ml-auto flex items-center gap-2 rounded-xl border border-emerald-600 bg-white px-5 py-3 text-sm font-bold text-emerald-700 shadow-sm transition-colors hover:bg-emerald-50 disabled:opacity-60"
+                >
+                  {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Rocket className="h-4 w-4" />}
+                  Δημοσίευση καταλύματος
+                </button>
+              )
+            )}
             <button
               type="button"
               onClick={handleSave}
               disabled={saving}
-              className="ml-auto flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-bold text-white shadow-md transition-opacity disabled:opacity-60"
+              className={`${isMasterAdmin ? 'ml-auto ' : ''}flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-bold text-white shadow-md transition-opacity disabled:opacity-60`}
               style={{ background: 'linear-gradient(135deg, #10B981, #047857)' }}
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
               {saving ? 'Αποθήκευση…' : form.id ? 'Αποθήκευση Αλλαγών' : 'Δημιουργία Καταλύματος'}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Δημοσίευσης: επιλογή πλάνου & Stripe Checkout */}
+      {publishModalOpen && !isMasterAdmin && (
+        <div
+          className="fixed inset-0 z-50 overflow-y-auto bg-stone-900/50 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Δημοσίευση καταλύματος"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !redirectingStripe) setPublishModalOpen(false);
+          }}
+        >
+          <div className="relative mx-auto max-w-3xl pb-10">
+            <button
+              type="button"
+              onClick={() => setPublishModalOpen(false)}
+              disabled={redirectingStripe}
+              aria-label="Κλείσιμο"
+              className="absolute right-8 top-11 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30 disabled:opacity-50"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <SubscriptionPaywall
+              ownedProperties={propertyList.length}
+              previousStatus={subscription?.subscription_status}
+              redirecting={redirectingStripe}
+              onCheckout={handleStripeCheckout}
+            />
           </div>
         </div>
       )}
