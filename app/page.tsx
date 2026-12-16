@@ -604,7 +604,7 @@ export default function LandingPage() {
               onMouseEnter={(e) => (e.currentTarget.style.background = MINT_HOVER)}
               onMouseLeave={(e) => (e.currentTarget.style.background = MINT)}
             >
-              <span>Ξεκινήστε Δωρεάν Τώρα</span>
+              <span>Ξεκινήστε Τώρα — από €5 / κατάλυμα</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>

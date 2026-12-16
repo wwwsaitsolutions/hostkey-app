@@ -3133,21 +3133,16 @@ function ExploreTab({
                       </motion.a>
                     </div>
 
-                    {(property as any).plan_tier === 'pro' && (property.car_rentals_booking_url || property.car_rentals_info) && (
+                    {(property.car_rentals_booking_url || property.car_rentals_info) && (
                       <div className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-sm shadow-stone-900/5">
                         <div className="flex items-start gap-3 p-4">
                           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700 shadow-sm border border-amber-200">
                             <Car className="h-4 w-4" />
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <p className="text-sm font-bold text-stone-900">
-                                {language === 'el' ? 'Εναλλακτική Πρόταση Οικοδεσπότη' : 'Host Recommendation'}
-                              </p>
-                              <span className="text-[10px] font-bold uppercase tracking-wider bg-stone-100 text-stone-600 px-2 py-0.5 rounded-full">
-                                Pro
-                              </span>
-                            </div>
+                            <p className="text-sm font-bold text-stone-900">
+                              {language === 'el' ? 'Εναλλακτική Πρόταση Οικοδεσπότη' : 'Host Recommendation'}
+                            </p>
                             {property.car_rentals_info && (
                               <p className="mt-1 text-xs leading-relaxed text-stone-600">
                                 {localize(property.car_rentals_info, language)}
@@ -3232,16 +3227,13 @@ function ExploreTab({
                       </div>
                     </div>
 
-                    {(property as any).plan_tier === 'pro' && property.transfers_info && (
+                    {property.transfers_info && (
                       <div className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm shadow-stone-900/5">
                         <div className="flex items-center gap-2 mb-1.5">
                           <Bus className="h-4 w-4 text-amber-600" />
                           <p className="text-sm font-bold text-stone-900">
                             {language === 'el' ? 'Επιπλέον Οδηγίες Μεταφοράς Οικοδεσπότη' : 'Host Transfer Instructions'}
                           </p>
-                          <span className="text-[10px] font-bold uppercase bg-stone-100 text-stone-600 px-2 py-0.5 rounded-full ml-auto">
-                            Pro
-                          </span>
                         </div>
                         <p className="whitespace-pre-line text-xs leading-relaxed text-stone-600">
                           {localize(property.transfers_info, language)}
