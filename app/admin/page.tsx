@@ -28,13 +28,19 @@ import {
   X,
   ImageIcon,
   LogOut,
-  Crown,
-  Check,
   User,
   CreditCard,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import BeachPickerModal from '@/components/admin/BeachPickerModal';
+import SubscriptionPaywall from '@/components/admin/SubscriptionPaywall';
+import {
+  PRICE_PER_PROPERTY_CENTS,
+  formatEuro,
+  isActiveSubscriptionStatus,
+  type BillingInterval,
+  type HostSubscription,
+} from '@/lib/billing';
 
 /* ------------------------------------------------------------------ */
 /* Τύποι Δεδομένων                                                    */
@@ -809,14 +815,15 @@ export default function AdminPage() {
   const [autoTranslatingAll, setAutoTranslatingAll] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [agreedTerms, setAgreedTerms] = useState<boolean>(true);
-  const [showProModal, setShowProModal] = useState<string | null>(null);
 
   // --- Beach Picker Modal State ---
   const [beachPickerOpen, setBeachPickerOpen] = useState(false);
 
-  // --- Stripe Pro Subscription State ---
-  const [billingInterval, setBillingInterval] = useState<'month' | 'year'>('month');
+  // --- Ενιαία Συνδρομή ανά Κατάλυμα (Stripe) ---
+  const [subscription, setSubscription] = useState<HostSubscription | null>(null);
+  const [subscriptionLoading, setSubscriptionLoading] = useState(true);
   const [redirectingStripe, setRedirectingStripe] = useState(false);
+  const [openingPortal, setOpeningPortal] = useState(false);
 
   const [places, setPlaces] = useState<PlaceItem[]>([]);
   const [loadingPlaces, setLoadingPlaces] = useState(false);
@@ -889,6 +896,86 @@ export default function AdminPage() {
     };
     checkUser();
   }, [router]);
+
+  /* --- Κεντρικός έλεγχος πρόσβασης συνδρομής --- */
+  const isMasterAdmin = user?.isMaster === true;
+
+  const authHeaders = useCallback(async (): Promise<Record<string, string>> => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+    return headers;
+  }, []);
+
+  const loadSubscription = useCallback(async (): Promise<HostSubscription | null> => {
+    if (!user?.id) return null;
+    const { data, error } = await supabase
+      .from('host_subscriptions')
+      .select('*')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (error) {
+      console.error('Αδυναμία φόρτωσης συνδρομής:', error.message);
+    }
+    const row = (data as HostSubscription | null) ?? null;
+    setSubscription(row);
+    return row;
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user) return;
+    if (isMasterAdmin) {
+      setSubscriptionLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    const run = async () => {
+      setSubscriptionLoading(true);
+      const params = new URLSearchParams(window.location.search);
+      const sessionId = params.get('session_id');
+
+      if (sessionId) {
+        // Επιστροφή από Stripe Checkout: επιβεβαίωση αμέσως (το webhook συγχρονίζει επίσης).
+        try {
+          await fetch('/api/stripe/checkout/confirm', {
+            method: 'POST',
+            headers: await authHeaders(),
+            body: JSON.stringify({ sessionId }),
+          });
+        } catch {
+          /* το webhook θα ολοκληρώσει τον συγχρονισμό */
+        }
+      }
+
+      let row = await loadSubscription();
+      // Σύντομη αναμονή για το webhook αν η επιβεβαίωση δεν έχει ακόμη ολοκληρωθεί.
+      for (let i = 0; sessionId && !cancelled && !isActiveSubscriptionStatus(row?.subscription_status) && i < 5; i++) {
+        await new Promise((r) => setTimeout(r, 2000));
+        row = await loadSubscription();
+      }
+      if (cancelled) return;
+
+      if (sessionId && isActiveSubscriptionStatus(row?.subscription_status)) {
+        pushToast('success', 'Η συνδρομή σας ενεργοποιήθηκε! Όλες οι λειτουργίες είναι πλέον διαθέσιμες.');
+      } else if (params.get('canceled') === 'true') {
+        pushToast('error', 'Η πληρωμή ακυρώθηκε. Δεν έγινε καμία χρέωση.');
+      }
+      if (sessionId || params.has('canceled')) {
+        window.history.replaceState(null, '', '/admin');
+      }
+      setSubscriptionLoading(false);
+    };
+    run();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, isMasterAdmin, loadSubscription, authHeaders, pushToast]);
+
+  const hasActiveSubscription = isActiveSubscriptionStatus(subscription?.subscription_status);
+  /** Master Admin: πλήρης πρόσβαση. Οικοδεσπότες: μόνο με ενεργή πληρωμένη συνδρομή (χωρίς δοκιμή). */
+  const hasAccess = isMasterAdmin || hasActiveSubscription;
+  const coveredProperties = subscription?.quantity ?? 0;
 
   const handleLogout = async () => {
     if (typeof window !== 'undefined') {
@@ -1063,6 +1150,25 @@ export default function AdminPage() {
       return;
     }
 
+    if (!hasAccess) {
+      pushToast('error', 'Απαιτείται ενεργή συνδρομή για την αποθήκευση αλλαγών.');
+      return;
+    }
+
+    // Νέο κατάλυμα πέρα από όσα καλύπτει η συνδρομή → αύξηση ποσότητας (αναλογική χρέωση).
+    const exceedsCoverage = !isMasterAdmin && !form.id && propertyList.length + 1 > coveredProperties;
+    if (exceedsCoverage) {
+      const nextCount = propertyList.length + 1;
+      const interval: BillingInterval = subscription?.billing_interval === 'year' ? 'year' : 'month';
+      const per = interval === 'year' ? 'έτος' : 'μήνα';
+      const ok = window.confirm(
+        `Η συνδρομή σας καλύπτει ${coveredProperties} ${coveredProperties === 1 ? 'κατάλυμα' : 'καταλύματα'}. ` +
+          `Με τη δημιουργία αυτού του καταλύματος η συνδρομή θα αυξηθεί σε ${nextCount} × ${formatEuro(PRICE_PER_PROPERTY_CENTS[interval])} / ${per} ` +
+          `(${formatEuro(PRICE_PER_PROPERTY_CENTS[interval] * nextCount)} / ${per}), με αναλογική χρέωση για την τρέχουσα περίοδο. Συνέχεια;`,
+      );
+      if (!ok) return;
+    }
+
     setSaving(true);
     const payload = formToPayload(form, user?.id);
 
@@ -1077,6 +1183,17 @@ export default function AdminPage() {
         if (error) throw error;
         setForm(rowToForm(data as Record<string, unknown>));
         pushToast('success', `Το κατάλυμα "${form.name}" δημιουργήθηκε επιτυχώς.`);
+
+        if (exceedsCoverage) {
+          const res = await fetch('/api/stripe/quantity', { method: 'POST', headers: await authHeaders() });
+          const result = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            pushToast('error', result.error || 'Αδυναμία ενημέρωσης της συνδρομής για το νέο κατάλυμα.');
+          } else {
+            await loadSubscription();
+            pushToast('success', `Η συνδρομή σας καλύπτει πλέον ${result.quantity} καταλύματα.`);
+          }
+        }
       }
       await loadPropertyList();
     } catch (err: unknown) {
@@ -1086,7 +1203,20 @@ export default function AdminPage() {
     } finally {
       setSaving(false);
     }
-  }, [form, agreedTerms, user?.id, loadPropertyList, pushToast]);
+  }, [
+    form,
+    agreedTerms,
+    user?.id,
+    hasAccess,
+    isMasterAdmin,
+    propertyList.length,
+    coveredProperties,
+    subscription?.billing_interval,
+    authHeaders,
+    loadSubscription,
+    loadPropertyList,
+    pushToast,
+  ]);
 
   const handleSavePlace = useCallback(async () => {
     if (!editingPlace) return;
@@ -1148,22 +1278,16 @@ export default function AdminPage() {
     [loadPlaces, pushToast],
   );
 
-  const handleStripeCheckout = async () => {
-    if (!form.id) {
-      pushToast('error', 'Παρακαλώ επιλέξτε ή αποθηκεύστε πρώτα το κατάλυμά σας.');
-      return;
-    }
-
+  const handleStripeCheckout = async (interval: BillingInterval, quantity: number) => {
     setRedirectingStripe(true);
     try {
       const res = await fetch('/api/stripe/checkout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await authHeaders(),
         body: JSON.stringify({
-          propertyId: form.id,
-          hostEmail: user?.email || form.host_email || 'host@example.com',
-          hostId: user?.id || 'demo-host-id',
-          billingInterval,
+          billingInterval: interval,
+          propertyCount: quantity,
+          propertyId: form.id ?? undefined,
         }),
       });
 
@@ -1173,9 +1297,25 @@ export default function AdminPage() {
       } else {
         throw new Error(data.error || 'Αδυναμία δημιουργίας συνεδρίας πληρωμής.');
       }
-    } catch (err: any) {
-      pushToast('error', err.message || 'Σφάλμα σύνδεσης με το Stripe.');
+    } catch (err: unknown) {
+      pushToast('error', err instanceof Error ? err.message : 'Σφάλμα σύνδεσης με το Stripe.');
       setRedirectingStripe(false);
+    }
+  };
+
+  const handleOpenBillingPortal = async () => {
+    setOpeningPortal(true);
+    try {
+      const res = await fetch('/api/stripe/portal', { method: 'POST', headers: await authHeaders() });
+      const data = await res.json();
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        throw new Error(data.error || 'Αδυναμία ανοίγματος διαχείρισης συνδρομής.');
+      }
+    } catch (err: unknown) {
+      pushToast('error', err instanceof Error ? err.message : 'Σφάλμα σύνδεσης με το Stripe.');
+      setOpeningPortal(false);
     }
   };
 
@@ -1192,12 +1332,63 @@ export default function AdminPage() {
     return places.filter((p) => p.category === selectedCategoryFilter);
   }, [places, selectedCategoryFilter]);
 
-  const isPro = form.plan_tier === 'pro';
-
-  if (authChecking) {
+  if (authChecking || (user && subscriptionLoading)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F7F4EC]">
         <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+      </div>
+    );
+  }
+
+  if (!hasAccess) {
+    return (
+      <div className="min-h-screen bg-[#F7F4EC] pb-16 text-stone-900">
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+        <div className="border-b border-stone-200/60 bg-[#F7F4EC]/95">
+          <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-5">
+            <div className="flex items-center gap-3">
+              <Link href="/" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-700 text-white shadow-md" title="Αρχική Σελίδα">
+                <Sparkles className="h-5 w-5" />
+              </Link>
+              <div>
+                <h1 className="text-lg font-bold tracking-tight text-stone-900">Πίνακας Ελέγχου Hostkey</h1>
+                <p className="flex items-center gap-1.5 text-xs text-stone-500">
+                  <User className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>{user?.email}</span>
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-50"
+              title="Αποσύνδεση"
+            >
+              <LogOut className="h-4 w-4" />
+              <span className="hidden sm:inline">Αποσύνδεση</span>
+            </button>
+          </div>
+        </div>
+
+        <SubscriptionPaywall
+          ownedProperties={propertyList.length}
+          previousStatus={subscription?.subscription_status}
+          redirecting={redirectingStripe}
+          onCheckout={handleStripeCheckout}
+        />
+
+        {subscription?.stripe_customer_id && (
+          <div className="mx-auto mt-4 max-w-3xl px-5 text-center">
+            <button
+              type="button"
+              onClick={handleOpenBillingPortal}
+              disabled={openingPortal}
+              className="text-xs font-semibold text-stone-500 underline-offset-2 hover:text-stone-800 hover:underline disabled:opacity-60"
+            >
+              {openingPortal ? 'Άνοιγμα…' : 'Διαχείριση τρόπου πληρωμής & τιμολογίων'}
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -1371,6 +1562,38 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* Κατάσταση Συνδρομής Οικοδεσπότη */}
+      {!isMasterAdmin && hasActiveSubscription && (
+        <div className="mx-auto max-w-5xl px-5 pt-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200/70 bg-white px-4 py-3 shadow-sm shadow-stone-900/5">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                <ShieldCheck className="h-4.5 w-4.5" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-stone-900">
+                  Ενεργή Συνδρομή · {subscription?.billing_interval === 'year' ? 'Ετήσιο' : 'Μηνιαίο'} πλάνο
+                </p>
+                <p className="text-xs text-stone-500">
+                  Καλύπτει {coveredProperties} {coveredProperties === 1 ? 'κατάλυμα' : 'καταλύματα'} ({propertyList.length} σε χρήση)
+                  {subscription?.current_period_end &&
+                    ` · ${subscription.cancel_at_period_end ? 'Λήγει' : 'Ανανέωση'} ${new Date(subscription.current_period_end).toLocaleDateString('el-GR')}`}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleOpenBillingPortal}
+              disabled={openingPortal}
+              className="flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-60"
+            >
+              {openingPortal ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CreditCard className="h-3.5 w-3.5" />}
+              Διαχείριση Συνδρομής
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Περιεχόμενο Φόρμας */}
       <div className="mx-auto max-w-5xl px-5 pt-6">
 
@@ -1454,7 +1677,7 @@ export default function AdminPage() {
                     className="mt-1 h-4 w-4 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
                   />
                   <span className="text-xs leading-relaxed text-emerald-950">
-                    Αποδέχομαι τους <strong>Όρους Χρήσης</strong> και την παροχή του δωρεάν ψηφιακού οδηγού με τις προεπιλεγμένες υπηρεσίες της πλατφόρμας Hostkey.
+                    Αποδέχομαι τους <strong>Όρους Χρήσης</strong> της πλατφόρμας Hostkey και την παροχή του ψηφιακού οδηγού στο πλαίσιο της ενεργής συνδρομής μου.
                   </span>
                 </label>
               </div>
@@ -1602,55 +1825,20 @@ export default function AdminPage() {
 
             {/* Ενοικιάσεις Αυτοκινήτων */}
             <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-sm flex flex-col gap-4">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-stone-900">🚗 Ενοικιάσεις Αυτοκινήτων</span>
-                {isPro ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                    <Check className="h-3 w-3 text-emerald-600" />
-                    <span>Ενεργό Pro</span>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setShowProModal('Ενοικιάσεις Αυτοκινήτων & Δικά σας Affiliate Links')}
-                    className="flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200/80 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
-                  >
-                    <Crown className="h-3 w-3 text-amber-600" />
-                    <span>Προσαρμοσμένο Affiliate (Pro)</span>
-                  </button>
-                )}
-              </div>
+              <span className="text-sm font-bold text-stone-900">🚗 Ενοικιάσεις Αυτοκινήτων</span>
               <MultilingualField label="Οδηγίες & Προτάσεις Ενοικίασης Αυτοκινήτου" value={form.car_rentals_info} onChange={set('car_rentals_info')} />
               <TextField
                 label="Σύνδεσμος Κράτησης Ενοικίασης (Booking URL)"
                 value={form.car_rentals_booking_url}
                 onChange={set('car_rentals_booking_url')}
-                placeholder={isPro ? "https://sevenrental.gr" : "Διαθέσιμο μόνο στο πλάνο Pro (Χρησιμοποιείται το προεπιλεγμένο της πλατφόρμας)"}
+                placeholder="https://sevenrental.gr"
                 type="url"
-                disabled={!isPro}
               />
             </div>
 
             {/* Μεταφορές (Transfers) */}
             <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-sm flex flex-col gap-4">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-stone-900">🚐 Μεταφορές από/προς Αεροδρόμια & Λιμάνια (Transfers)</span>
-                {isPro ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                    <Check className="h-3 w-3 text-emerald-600" />
-                    <span>Ενεργό Pro</span>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setShowProModal('Προσαρμοσμένες Μεταφορές (Transfers Affiliate)')}
-                    className="flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200/80 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
-                  >
-                    <Crown className="h-3 w-3 text-amber-600" />
-                    <span>Προσαρμοσμένο Affiliate (Pro)</span>
-                  </button>
-                )}
-              </div>
+              <span className="text-sm font-bold text-stone-900">🚐 Μεταφορές από/προς Αεροδρόμια & Λιμάνια (Transfers)</span>
               <MultilingualField label="Οδηγίες Μεταφοράς & Σημεία Παραλαβής" value={form.transfers_info} onChange={set('transfers_info')} />
             </div>
           </div>
@@ -1791,27 +1979,10 @@ export default function AdminPage() {
         {/* 7. AI Βοηθός Επισκεπτών */}
         {activeSection === 'ai' && (
           <div className="flex flex-col gap-5">
-            <div className="flex items-center justify-between">
-              <SectionHeading
-                title="Βάση Γνώσης AI Βοηθού Επισκεπτών (AI Concierge)"
-                subtitle="Προσθέστε ειδικές οδηγίες, μυστικά tips και πληροφορίες για αυτό το σπίτι. Ο AI βοηθός θα τις χρησιμοποιεί για να απαντά άμεσα στους επισκέπτες σας 24/7."
-              />
-              {isPro ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3.5 py-1.5 text-xs font-bold text-emerald-800 border border-emerald-300">
-                  <Check className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>Ενεργό AI Pro</span>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setShowProModal('24/7 AI Concierge Βοηθός')}
-                  className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:opacity-95"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>AI Pro Προσθήκη</span>
-                </button>
-              )}
-            </div>
+            <SectionHeading
+              title="Βάση Γνώσης AI Βοηθού Επισκεπτών (AI Concierge)"
+              subtitle="Προσθέστε ειδικές οδηγίες, μυστικά tips και πληροφορίες για αυτό το σπίτι. Ο AI βοηθός θα τις χρησιμοποιεί για να απαντά άμεσα στους επισκέπτες σας 24/7."
+            />
 
             <div className="rounded-2xl border border-stone-200/70 bg-white p-5 shadow-sm">
               <FieldLabel hint="Ιδιαιτερότητες σπιτιού, οδηγίες θερμοσίφωνα, ανακύκλωση, μυστικά tips...">
@@ -1850,101 +2021,6 @@ export default function AdminPage() {
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
               {saving ? 'Αποθήκευση…' : form.id ? 'Αποθήκευση Αλλαγών' : 'Δημιουργία Καταλύματος'}
             </button>
-          </div>
-        </div>
-      )}
-
-      {/* Pro Αναβάθμιση Modal - Συνδεδεμένο με Stripe Checkout */}
-      {showProModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
-                <Crown className="h-5 w-5" />
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowProModal(null)}
-                disabled={redirectingStripe}
-                className="text-stone-400 hover:text-stone-700 disabled:opacity-50"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <h3 className="mt-4 text-lg font-bold text-stone-900">{showProModal}</h3>
-            <p className="mt-1 text-xs leading-relaxed text-stone-500">
-              Ξεκλειδώστε την πλήρη αυτονομία στο κατάλυμά σας. Προσθέστε τις δικές σας συμφωνίες ή ενεργοποιήστε τον έξυπνο AI βοηθό που απαντά στους επισκέπτες 24/7.
-            </p>
-
-            <div className="mt-4 flex flex-col gap-2 rounded-2xl bg-stone-50 p-3.5 text-xs text-stone-700">
-              <span className="flex items-center gap-2 font-medium"><Check className="h-3.5 w-3.5 text-emerald-600" /> Δικά σας προσαρμοσμένα links & τηλέφωνα</span>
-              <span className="flex items-center gap-2 font-medium"><Check className="h-3.5 w-3.5 text-emerald-600" /> 24/7 AI Concierge Chatbot για επισκέπτες</span>
-              <span className="flex items-center gap-2 font-medium"><Check className="h-3.5 w-3.5 text-emerald-600" /> Άμεση ενεργοποίηση χωρίς συμβόλαια</span>
-            </div>
-
-            {/* Επιλογή Πλάνου Χρέωσης */}
-            <div className="mt-5 flex flex-col gap-2.5">
-              <p className="text-xs font-bold uppercase tracking-wider text-stone-500">Επιλέξτε Πλάνο Συνδρομής:</p>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setBillingInterval('month')}
-                  className={`flex flex-col rounded-2xl border p-3.5 text-left transition-all ${
-                    billingInterval === 'month'
-                      ? 'border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-600/20'
-                      : 'border-stone-200 bg-white hover:border-stone-300'
-                  }`}
-                >
-                  <span className="text-xs font-semibold text-stone-500">Μηνιαίο</span>
-                  <span className="mt-1 text-lg font-bold text-stone-900">€4.99 <span className="text-xs font-normal text-stone-500">/μήνα</span></span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setBillingInterval('year')}
-                  className={`relative flex flex-col rounded-2xl border p-3.5 text-left transition-all ${
-                    billingInterval === 'year'
-                      ? 'border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-600/20'
-                      : 'border-stone-200 bg-white hover:border-stone-300'
-                  }`}
-                >
-                  <span className="absolute -top-2.5 right-2 rounded-full bg-amber-500 px-2 py-0.5 text-[9px] font-extrabold text-white shadow-sm">
-                    Έκπτωση 33%
-                  </span>
-                  <span className="text-xs font-semibold text-stone-500">Ετήσιο</span>
-                  <span className="mt-1 text-lg font-bold text-stone-900">€40.00 <span className="text-xs font-normal text-stone-500">/έτος</span></span>
-                </button>
-              </div>
-            </div>
-
-            <div className="mt-6 flex gap-3">
-              <button
-                type="button"
-                onClick={() => setShowProModal(null)}
-                disabled={redirectingStripe}
-                className="flex-1 rounded-xl border border-stone-200 py-2.5 text-xs font-bold text-stone-700 hover:bg-stone-50 disabled:opacity-50"
-              >
-                Ακύρωση
-              </button>
-              <button
-                type="button"
-                onClick={handleStripeCheckout}
-                disabled={redirectingStripe}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white shadow-md hover:bg-emerald-700 disabled:opacity-60"
-              >
-                {redirectingStripe ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Μετάβαση…</span>
-                  </>
-                ) : (
-                  <>
-                    <CreditCard className="h-4 w-4" />
-                    <span>Πληρωμή Stripe</span>
-                  </>
-                )}
-              </button>
-            </div>
           </div>
         </div>
       )}

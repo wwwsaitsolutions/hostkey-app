@@ -1,54 +1,90 @@
 import { NextResponse } from 'next/server';
-import { stripe } from '@/lib/stripe';
+import { stripe, buildLineItem } from '@/lib/stripe';
+import { getSupabaseAdmin, getUserFromRequest, countHostProperties } from '@/lib/supabaseAdmin';
+import { clampQuantity, isActiveSubscriptionStatus, isBillingInterval } from '@/lib/billing';
 
+export const dynamic = 'force-dynamic';
+
+/**
+ * POST /api/stripe/checkout
+ * Body: { billingInterval: 'month' | 'year', propertyCount?: number, propertyId?: string }
+ * Headers: Authorization: Bearer <Supabase access token>
+ *
+ * Δημιουργεί Stripe Checkout για την ενιαία συνδρομή ανά κατάλυμα (χωρίς δωρεάν δοκιμή).
+ */
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const { propertyId, planType, plan } = body;
-
-    if (!propertyId) {
-      return NextResponse.json({ error: 'Missing propertyId' }, { status: 400 });
+    const user = await getUserFromRequest(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Απαιτείται σύνδεση για την αγορά συνδρομής.' }, { status: 401 });
     }
 
-    // Έλεγχος είτε για planType είτε για plan ('yearly' ή 'monthly')
-    const selectedPlan = planType || plan || 'monthly';
-
-    const priceId =
-      selectedPlan === 'yearly'
-        ? process.env.STRIPE_PRO_YEARLY_PRICE_ID
-        : process.env.STRIPE_PRO_MONTHLY_PRICE_ID;
-
-    if (!priceId) {
-      return NextResponse.json(
-        { 
-          error: `Price ID not found for plan: ${selectedPlan}. Ensure STRIPE_PRO_MONTHLY_PRICE_ID and STRIPE_PRO_YEARLY_PRICE_ID are set.` 
-        },
-        { status: 400 }
-      );
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const rawInterval = body.billingInterval ?? body.interval ?? body.plan;
+    const billingInterval =
+      rawInterval === 'yearly' ? 'year' : rawInterval === 'monthly' ? 'month' : rawInterval;
+    if (!isBillingInterval(billingInterval)) {
+      return NextResponse.json({ error: 'Μη έγκυρο πλάνο. Επιλέξτε μηνιαίο ή ετήσιο.' }, { status: 400 });
     }
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://hostkey.gr';
+    const admin = getSupabaseAdmin();
+    if (!admin) {
+      return NextResponse.json({ error: 'Η υπηρεσία πληρωμών δεν έχει ρυθμιστεί.' }, { status: 500 });
+    }
+
+    const { data: existing } = await admin
+      .from('host_subscriptions')
+      .select('subscription_status, stripe_customer_id')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (isActiveSubscriptionStatus(existing?.subscription_status as string | null)) {
+      return NextResponse.json({ error: 'Έχετε ήδη ενεργή συνδρομή.' }, { status: 409 });
+    }
+
+    // Η ποσότητα δεν μπορεί να είναι μικρότερη από τα καταλύματα που ήδη έχει ο οικοδεσπότης.
+    const ownedProperties = await countHostProperties(user.id);
+    const quantity = clampQuantity(body.propertyCount, ownedProperties);
+
+    let propertyId = typeof body.propertyId === 'string' ? body.propertyId : '';
+    if (propertyId) {
+      const { data: owned } = await admin
+        .from('properties')
+        .select('id')
+        .eq('id', propertyId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (!owned) propertyId = '';
+    }
+
+    const metadata = {
+      userId: user.id,
+      propertyId,
+      propertyCount: String(quantity),
+      billingInterval,
+    };
+
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin).replace(/\/$/, '');
+    const lineItem = await buildLineItem(billingInterval, quantity);
+    const customerId = (existing?.stripe_customer_id as string | null) || null;
 
     const session = await stripe.checkout.sessions.create({
-      payment_method_types: ['card'],
       mode: 'subscription',
-      line_items: [
-        {
-          price: priceId,
-          quantity: 1,
-        },
-      ],
-      metadata: {
-        propertyId: String(propertyId),
-      },
-      client_reference_id: String(propertyId),
+      line_items: [lineItem],
+      client_reference_id: user.id,
+      ...(customerId ? { customer: customerId } : { customer_email: user.email ?? undefined }),
+      metadata,
+      subscription_data: { metadata },
+      allow_promotion_codes: true,
+      locale: 'el',
       success_url: `${appUrl}/admin?session_id={CHECKOUT_SESSION_ID}&upgraded=true`,
       cancel_url: `${appUrl}/admin?canceled=true`,
     });
 
     return NextResponse.json({ url: session.url });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Stripe Checkout Error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const message = error instanceof Error ? error.message : 'Σφάλμα δημιουργίας πληρωμής.';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
