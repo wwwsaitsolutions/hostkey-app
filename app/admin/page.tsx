@@ -1,5 +1,7 @@
 'use client';
 
+import { HostkeyBadge } from '@/components/HostkeyLogo';
+import { upper, upperNode } from '@/lib/greek';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -19,7 +21,6 @@ import {
   Plus,
   Save,
   ShieldCheck,
-  Sparkles,
   Star,
   Trash2,
   Upload,
@@ -488,7 +489,7 @@ function formToPayload(form: PropertyFormState, userId?: string | null): Record<
 function FieldLabel({ children, hint }: { children: ReactNode; hint?: string }) {
   return (
     <span className="flex items-baseline justify-between gap-2">
-      <span className="text-xs font-semibold uppercase tracking-wide text-stone-500">{children}</span>
+      <span className="text-xs font-semibold uppercase tracking-wide text-stone-500">{upperNode(children)}</span>
       {hint && <span className="text-[11px] font-normal normal-case text-stone-400">{hint}</span>}
     </span>
   );
@@ -715,7 +716,7 @@ function MultilingualField({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <span className="inline-flex w-fit items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
-            🇬🇷 Ελληνικά (Γράψτε εδώ)
+            {upper('🇬🇷 Ελληνικά (Γράψτε εδώ)')}
           </span>
           {multiline ? (
             <textarea
@@ -738,7 +739,7 @@ function MultilingualField({
 
         <div className="flex flex-col gap-1.5">
           <span className="inline-flex w-fit items-center rounded-full bg-stone-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-stone-600">
-            🇬🇧 Αγγλικά (Αυτόματη μετάφραση)
+            {upper('🇬🇧 Αγγλικά (Αυτόματη μετάφραση)')}
           </span>
           {multiline ? (
             <textarea
@@ -1423,8 +1424,8 @@ export default function AdminPage() {
         <div className="mx-auto flex max-w-5xl flex-col gap-4 px-5 py-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <Link href="/" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-700 text-white shadow-md" title="Αρχική Σελίδα">
-                <Sparkles className="h-5 w-5" />
+              <Link href="/" className="shrink-0 rounded-xl" title="Αρχική Σελίδα" aria-label="Hostkey — Αρχική Σελίδα">
+                <HostkeyBadge size="md" />
               </Link>
               <div>
                 <h1 className="text-lg font-bold tracking-tight text-stone-900">Πίνακας Ελέγχου Hostkey</h1>
@@ -1527,7 +1528,7 @@ export default function AdminPage() {
         <div className="mx-auto max-w-5xl px-5 pt-6">
           <div className="mb-2.5 flex items-center gap-1.5">
             <ShieldCheck className="h-4 w-4 text-emerald-600" />
-            <p className="text-xs font-bold uppercase tracking-wider text-stone-500">Στατιστικά Πλατφόρμας (Master Admin)</p>
+            <p className="text-xs font-bold uppercase tracking-wider text-stone-500">{upper('Στατιστικά Πλατφόρμας (Master Admin)')}</p>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="rounded-2xl border border-stone-200/70 bg-white p-5 shadow-sm shadow-stone-900/5">
@@ -1536,7 +1537,7 @@ export default function AdminPage() {
                   <Users className="h-5 w-5" />
                 </div>
                 <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
-                  Πλατφόρμα Hostkey
+                  {upper('Πλατφόρμα Hostkey')}
                 </span>
               </div>
               {adminStats.loading ? (
@@ -2008,7 +2009,7 @@ export default function AdminPage() {
                       <div className="p-4">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                            {CATEGORY_OPTIONS.find((c) => c.value === place.category)?.label.split(' ')[1]}
+                            {upper(CATEGORY_OPTIONS.find((c) => c.value === place.category)?.label.split(' ')[1])}
                           </span>
                           {place.google_rating && (
                             <span className="flex items-center gap-0.5 text-xs font-bold text-amber-600">
@@ -2170,7 +2171,7 @@ export default function AdminPage() {
 
             <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-4">
               <div>
-                <label className="text-xs font-semibold uppercase text-stone-500">Κατηγορία</label>
+                <label className="text-xs font-semibold uppercase text-stone-500">{upper('Κατηγορία')}</label>
                 <select
                   value={editingPlace.category}
                   onChange={(e) => setEditingPlace({ ...editingPlace, category: e.target.value as PlaceCategory })}
@@ -2230,7 +2231,7 @@ export default function AdminPage() {
 
               {editingPlace.category === 'beaches' && (
                 <div className="rounded-2xl border border-sky-100 bg-sky-50/50 p-4 flex flex-col gap-3">
-                  <span className="text-xs font-bold uppercase text-sky-800">🏖️ Ρυθμίσεις Ανέμου Παραλίας</span>
+                  <span className="text-xs font-bold uppercase text-sky-800">{upper('🏖️ Ρυθμίσεις Ανέμου Παραλίας')}</span>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label className="text-xs font-semibold text-stone-500">Κατάσταση Ανέμου</label>

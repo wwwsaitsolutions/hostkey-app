@@ -1,7 +1,9 @@
 'use client';
 
+import { HostkeyMark } from '@/components/HostkeyLogo';
+import { upper } from '@/lib/greek';
 import { useState } from 'react';
-import { Check, CreditCard, Loader2, Minus, Plus, ShieldCheck, Sparkles, Tag } from 'lucide-react';
+import { Check, CreditCard, Loader2, Minus, Plus, ShieldCheck, Tag } from 'lucide-react';
 import {
   MAX_PROPERTY_QUANTITY,
   PRICE_PER_PROPERTY_CENTS,
@@ -71,8 +73,8 @@ export default function SubscriptionPaywall({
       <div className="overflow-hidden rounded-3xl border border-stone-200/70 bg-white shadow-xl shadow-stone-900/5">
         <div className="bg-gradient-to-br from-emerald-600 to-emerald-800 px-6 py-7 text-white sm:px-8">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-100">
-            <Sparkles className="h-4 w-4" />
-            <span>Συνδρομή Hostkey</span>
+            <HostkeyMark className="h-5 w-5 text-white" />
+            <span>{upper('Συνδρομή Hostkey')}</span>
           </div>
           <h2 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">Ενεργοποιήστε τους οδηγούς σας</h2>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-emerald-50/90">

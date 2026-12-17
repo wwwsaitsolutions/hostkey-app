@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { isActiveSubscriptionStatus } from '@/lib/billing';
 import DashboardGrid from '@/components/DashboardGrid';
+import { HostkeyBadge } from '@/components/HostkeyLogo';
 
 // Απενεργοποίηση στατικού cache ώστε κάθε αλλαγή στο Admin να φαίνεται ΑΜΕΣΩΣ στο live
 export const dynamic = 'force-dynamic';
@@ -48,6 +49,12 @@ function InactiveGuide({ name }: { name: string }) {
         <p className="mt-3 text-xs leading-relaxed text-stone-400">
           This guest guide is currently unavailable. Please contact your host.
         </p>
+        <div className="mt-6 flex items-center justify-center gap-2 border-t border-stone-100 pt-5 text-[11px] text-stone-400">
+          <HostkeyBadge size="xs" />
+          <span>
+            Powered by <span className="font-semibold text-stone-600">Hostkey</span>
+          </span>
+        </div>
       </div>
     </main>
   );
