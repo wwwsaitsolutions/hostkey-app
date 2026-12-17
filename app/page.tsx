@@ -1,5 +1,7 @@
 'use client';
 
+import { HostkeyBadge, HostkeyLogo } from '@/components/HostkeyLogo';
+import { upper } from '@/lib/greek';
 import { useEffect, useState, type ComponentType } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -127,19 +129,8 @@ export default function LandingPage() {
       {/* Navigation */}
       <header className="sticky top-0 z-40 border-b border-stone-200/70 bg-white/80 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <Link href="/" className="flex items-center gap-3">
-            <div
-              className="flex h-10 w-10 items-center justify-center rounded-2xl text-white shadow-md shadow-emerald-700/20"
-              style={{ background: `linear-gradient(135deg, ${TURQUOISE}, ${EMERALD})` }}
-            >
-              <KeyRound className="h-5 w-5" />
-            </div>
-            <div className="flex flex-col">
-              <span className="text-xl font-black tracking-tight text-stone-900">Hostkey</span>
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-500">
-                Digital Guest Guidebook
-              </span>
-            </div>
+          <Link href="/" aria-label="Hostkey — Αρχική" className="flex items-center">
+            <HostkeyLogo size="md" tagline="Digital Guest Guidebook" />
           </Link>
 
           <div className="flex items-center gap-3">
@@ -317,11 +308,11 @@ export default function LandingPage() {
 
               <div className="mt-2 rounded-xl bg-stone-900 p-2.5 text-white">
                 <div className="flex items-center justify-between">
-                  <span className="text-[8px] font-semibold uppercase tracking-wide text-stone-400">Wi-Fi Δίκτυο</span>
+                  <span className="text-[8px] font-semibold uppercase tracking-wide text-stone-400">{upper('Wi-Fi Δίκτυο')}</span>
                   <Wifi className="h-3 w-3 text-emerald-400" />
                 </div>
                 <div className="mt-0.5 text-[11px] font-bold">Villa_Hostkey_5G</div>
-                <div className="mt-1.5 text-[8px] font-semibold uppercase tracking-wide text-stone-400">Κωδικός</div>
+                <div className="mt-1.5 text-[8px] font-semibold uppercase tracking-wide text-stone-400">{upper('Κωδικός')}</div>
                 <div className="mt-0.5 font-mono text-[11px] font-bold text-emerald-400">sunset-2026</div>
               </div>
 
@@ -417,7 +408,7 @@ export default function LandingPage() {
       <section className="border-y border-stone-200/80 bg-white py-16 sm:py-24">
         <div className="mx-auto max-w-5xl px-6">
           <div className="text-center">
-            <h2 className="text-xs font-bold uppercase tracking-widest text-emerald-700">Εύκολη Πρόσβαση Επισκεπτών</h2>
+            <h2 className="text-xs font-bold uppercase tracking-widest text-emerald-700">{upper('Εύκολη Πρόσβαση Επισκεπτών')}</h2>
             <p className="mt-2 text-2xl font-black tracking-tight text-stone-900 sm:text-4xl">
               Πώς φτάνει ο οδηγός στα χέρια του ταξιδιώτη;
             </p>
@@ -437,7 +428,7 @@ export default function LandingPage() {
                   <Send className="h-6 w-6" />
                 </div>
                 <span className="mt-6 inline-block rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-bold uppercase text-emerald-800">
-                  Πριν την Άφιξη
+                  {upper('Πριν την Άφιξη')}
                 </span>
                 <h3 className="mt-3 text-xl font-bold text-stone-900">Αποστολή ως Σύνδεσμος (Link)</h3>
                 <p className="mt-2 text-sm leading-relaxed text-stone-600">
@@ -479,7 +470,7 @@ export default function LandingPage() {
                   <QrCode className="h-6 w-6 text-emerald-400" />
                 </div>
                 <span className="mt-6 inline-block rounded-full bg-stone-200 px-3 py-1 text-[11px] font-bold uppercase text-stone-800">
-                  Μέσα στο Κατάλυμα
+                  {upper('Μέσα στο Κατάλυμα')}
                 </span>
                 <h3 className="mt-3 text-xl font-bold text-stone-900">Επιτραπέζιο Stand με QR Code & NFC</h3>
                 <p className="mt-2 text-sm leading-relaxed text-stone-600">
@@ -502,7 +493,7 @@ export default function LandingPage() {
       <section className="px-6 py-16 sm:py-24">
         <div className="mx-auto max-w-6xl">
           <div className="text-center">
-            <h2 className="text-xs font-bold uppercase tracking-widest text-emerald-700">Δυνατότητες Πλατφόρμας</h2>
+            <h2 className="text-xs font-bold uppercase tracking-widest text-emerald-700">{upper('Δυνατότητες Πλατφόρμας')}</h2>
             <p className="mt-2 text-2xl font-black tracking-tight text-stone-900 sm:text-4xl">
               Όλα όσα χρειάζεται ένας σύγχρονος οικοδεσπότης
             </p>
@@ -613,6 +604,9 @@ export default function LandingPage() {
 
       {/* Footer */}
       <footer className="border-t border-stone-200/80 py-8 text-center text-xs text-stone-500">
+        <div className="mb-3 flex justify-center">
+          <HostkeyBadge size="sm" />
+        </div>
         <p>© {new Date().getFullYear()} Hostkey. Όλα τα δικαιώματα διατηρούνται.</p>
       </footer>
     </div>

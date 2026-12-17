@@ -1,5 +1,6 @@
 'use client';
 
+import { upper } from '@/lib/greek';
 import { useMemo, useState } from 'react';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -64,7 +65,7 @@ function LanguageSwitcher({ languages }: { languages: LanguageOption[] }) {
       >
         <Globe className="h-3.5 w-3.5 text-amber-300/90" strokeWidth={1.75} />
         <span className="text-xs font-semibold uppercase tracking-wide text-white/80">
-          {current?.code ?? 'EN'}
+          {upper(current?.code ?? 'EN')}
         </span>
         <ChevronDown
           className={`h-3 w-3 text-white/40 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
@@ -144,8 +145,7 @@ export default function Header({ property, guestName, languages = DEFAULT_LANGUA
 
           <div className="min-w-0">
             <p className="truncate text-[11px] font-medium uppercase tracking-[0.16em] text-white/40">
-              {greeting}
-              {guestName ? `, ${guestName}` : ''}
+              {upper(guestName ? `${greeting}, ${guestName}` : greeting)}
             </p>
             <h1 className="truncate bg-gradient-to-r from-white via-white to-amber-100/80 bg-clip-text text-base font-semibold tracking-tight text-transparent">
               {property?.name}

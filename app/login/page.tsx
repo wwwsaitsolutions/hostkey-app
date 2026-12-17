@@ -1,10 +1,12 @@
 'use client';
 
+import { HostkeyBadge } from '@/components/HostkeyLogo';
+import { upper } from '@/lib/greek';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
-import { Sparkles, Mail, Lock, Loader2, ArrowRight, AlertCircle, ShieldCheck } from 'lucide-react';
+import { Mail, Lock, Loader2, ArrowRight, AlertCircle, ShieldCheck } from 'lucide-react';
 
 const MASTER_ADMIN_PIN = process.env.NEXT_PUBLIC_ADMIN_PASSWORD || 'hostkey2026';
 
@@ -99,8 +101,8 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-[#F7F4EC] p-6 text-stone-900">
       <div className="w-full max-w-md rounded-3xl border border-stone-200/80 bg-white p-8 shadow-xl shadow-stone-900/5">
         <div className="flex flex-col items-center text-center">
-          <Link href="/" className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-700 text-white shadow-lg shadow-emerald-600/20">
-            <Sparkles className="h-7 w-7" />
+          <Link href="/" aria-label="Hostkey — Αρχική" className="rounded-2xl transition hover:-translate-y-0.5">
+            <HostkeyBadge size="lg" />
           </Link>
           <h1 className="mt-5 text-2xl font-bold text-stone-900">
             {loginMode === 'master_pin'
@@ -202,7 +204,7 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label className="text-xs font-semibold uppercase text-stone-500">Κωδικός Πρόσβασης</label>
+              <label className="text-xs font-semibold uppercase text-stone-500">{upper('Κωδικός Πρόσβασης')}</label>
               <div className="relative mt-1.5">
                 <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
                 <input

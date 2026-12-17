@@ -1,5 +1,7 @@
 'use client';
 
+import { upper } from '@/lib/greek';
+import { HostkeyBadge } from '@/components/HostkeyLogo';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import Image from 'next/image';
 import { AnimatePresence, motion, type Variants } from 'framer-motion';
@@ -1487,7 +1489,7 @@ function WeatherWidget() {
           {weather.forecast!.slice(0, 5).map((day, i) => {
             return (
               <div key={i} className="flex min-w-[52px] flex-col items-center gap-1 rounded-xl bg-white/80 px-2 py-2 shadow-sm">
-                <span className="text-[10px] font-semibold uppercase text-stone-500">{day.day ?? `+${i + 1}d`}</span>
+                <span className="text-[10px] font-semibold uppercase text-stone-500">{upper(day.day ?? `+${i + 1}d`)}</span>
                 <ForecastIcon condition={day.condition} />
                 <span className="text-[11px] font-semibold text-stone-800">{day.high != null ? `${Math.round(day.high)}°` : '–'}</span>
                 <span className="text-[10px] text-stone-400">{day.low != null ? `${Math.round(day.low)}°` : '–'}</span>
@@ -1745,7 +1747,7 @@ function WifiDrawer({
             <div className="flex-1 overflow-y-auto px-5 pb-10 pt-4">
               <div className="flex flex-col gap-3">
                 <div className="rounded-[24px] border border-stone-200/60 bg-white p-5 shadow-sm shadow-stone-900/5">
-                  <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone-500">{t('wifi.network', 'Network')}</p>
+                  <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone-500">{upper(t('wifi.network', 'Network'))}</p>
                   <div className="mt-1.5 flex items-center justify-between gap-3">
                     <p className="truncate text-2xl font-bold tracking-tight text-stone-900">{property.wifi_ssid ?? '—'}</p>
                     {property.wifi_ssid && (
@@ -1763,7 +1765,7 @@ function WifiDrawer({
                 </div>
 
                 <div className="rounded-[24px] border border-stone-200/60 bg-white p-5 shadow-sm shadow-stone-900/5">
-                  <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone-500">{t('wifi.password', 'Password')}</p>
+                  <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone-500">{upper(t('wifi.password', 'Password'))}</p>
                   <div className="mt-1.5 flex items-center justify-between gap-3">
                     <p className="truncate text-2xl font-bold tracking-wide text-stone-900">{property.wifi_password ?? '—'}</p>
                     {property.wifi_password && (
@@ -2106,7 +2108,7 @@ function LanguageSwitcher({ variant = 'onImage' }: { variant?: 'onImage' | 'onLi
     <div className="relative">
       <button type="button" onClick={() => setOpen((v) => !v)} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 ${triggerClasses}`}>
         <Globe className="h-3.5 w-3.5" />
-        <span className="text-xs font-semibold uppercase">{current?.code ?? 'en'}</span>
+        <span className="text-xs font-semibold uppercase">{upper(current?.code ?? 'en')}</span>
         <ChevronDown className={`h-3 w-3 opacity-70 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
@@ -2361,7 +2363,7 @@ function HeroHeader({
               transition={{ duration: 2.2, repeat: Infinity, repeatDelay: 1.6, ease: 'easeInOut' }}
             />
             <Navigation className="relative h-4 w-4" strokeWidth={2.2} />
-            <span className="relative">{t('home.get_directions', 'Get Directions')}</span>
+            <span className="relative">{upper(t('home.get_directions', 'Get Directions'))}</span>
           </motion.a>
         )}
 
@@ -2376,7 +2378,7 @@ function HeroHeader({
             className="rounded-2xl border border-stone-200/60 bg-white p-4 text-left shadow-sm shadow-stone-900/5 transition-shadow hover:shadow-md"
           >
             <CheckInScene className="h-16 w-full" />
-            <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-500">{t('home.checkin', 'Check-in')}</p>
+            <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-500">{upper(t('home.checkin', 'Check-in'))}</p>
             <span
               className="mt-1.5 inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold"
               style={{ background: 'rgba(52,199,89,0.14)', color: '#1F8A3D', boxShadow: '0 0 14px rgba(52,199,89,0.35)' }}
@@ -2392,7 +2394,7 @@ function HeroHeader({
             className="rounded-2xl border border-stone-200/60 bg-white p-4 text-left shadow-sm shadow-stone-900/5 transition-shadow hover:shadow-md"
           >
             <CheckOutScene className="h-16 w-full" />
-            <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-500">{t('home.checkout', 'Check-out')}</p>
+            <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-500">{upper(t('home.checkout', 'Check-out'))}</p>
             <span
               className="mt-1.5 inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold"
               style={{ background: 'rgba(245,158,11,0.16)', color: '#B45309', boxShadow: '0 0 14px rgba(245,158,11,0.4)' }}
@@ -2985,7 +2987,7 @@ function ExploreTab({
       <AnimatePresence mode="wait" custom={direction} initial={false}>
         {!selected ? (
           <motion.div key="grid" custom={-1} variants={drillVariants} initial="enter" animate="center" exit="exit" transition={{ duration: 0.22 }}>
-            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-stone-500">{t('explore.heading', 'Explore the Area')}</p>
+            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-stone-500">{upper(t('explore.heading', 'Explore the Area'))}</p>
             <div className="grid grid-cols-2 gap-3">
               {EXPLORE_TILES.map((tile) => {
                 const count = tile.kind === 'places' ? places.filter((p) => p.category === tile.key).length : 0;
@@ -3101,7 +3103,7 @@ function ExploreTab({
                         <BadgePercent className="h-4 w-4 shrink-0 text-amber-600" />
                         <div className="min-w-0 flex-1">
                           <p className="text-[10px] font-medium uppercase tracking-wide text-amber-700/80">
-                            {t('explore.coupon_label', 'Coupon Code')}
+                            {upper(t('explore.coupon_label', 'Coupon Code'))}
                           </p>
                           <p className="truncate text-sm font-bold tracking-wide text-amber-900">saitgr</p>
                         </div>
@@ -3295,7 +3297,7 @@ function SupportServiceCard({
           style={{ background: TURQUOISE }}
         >
           <primary.icon className="h-3.5 w-3.5" />
-          {primary.label}
+          {upper(primary.label)}
         </motion.a>
         {secondary && (
           <motion.a
@@ -3307,7 +3309,7 @@ function SupportServiceCard({
             className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-stone-200 bg-white py-2 text-[11px] font-bold uppercase tracking-wide text-stone-900"
           >
             <MapPin className="h-3.5 w-3.5" />
-            {secondary.label}
+            {upper(secondary.label)}
           </motion.a>
         )}
       </div>
@@ -3362,7 +3364,7 @@ function HostContactCard({ property }: { property: Property }) {
           <IllustratedSquircle scene={ConciergeScene} tone={HOST_TONE} size={56} />
         )}
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.1em] text-stone-400">{t('support.your_host', 'Your Host')}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.1em] text-stone-400">{upper(t('support.your_host', 'Your Host'))}</p>
           <p className="truncate text-lg font-bold text-stone-900">{property.host_name ?? t('support.host_title', 'Direct Host Support')}</p>
         </div>
       </div>
@@ -3410,7 +3412,7 @@ function GoogleReviewCard({ property }: { property: Property }) {
   return (
     <div className="mt-6">
       <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-stone-500">
-        {t('support.review_title', '⭐ Αξιολογήστε τη Διαμονή σας / Rate Your Stay')}
+        {upper(t('support.review_title', '⭐ Αξιολογήστε τη Διαμονή σας / Rate Your Stay'))}
       </p>
       <div className="flex flex-col items-center gap-3 rounded-2xl border border-stone-200/60 bg-white p-5 text-center shadow-sm shadow-stone-900/5">
         <div className="flex items-center gap-1" aria-hidden="true">
@@ -3450,7 +3452,7 @@ function SupportTab({ property, language }: { property: Property; language: stri
   return (
     <div className="px-5 pb-4 pt-6">
       <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-stone-500">
-        {t('support.emergency_title', '🚨 Emergency & Safety Contacts')}
+        {upper(t('support.emergency_title', '🚨 Emergency & Safety Contacts'))}
       </p>
       <div className="grid grid-cols-2 gap-2.5">
         <InfoNoteCard scene={FirstAidScene} tone={FIRST_AID_TONE} emoji="🩹" title={t('support.first_aid', 'First Aid Kit')} body={firstAidBody} />
@@ -3482,11 +3484,23 @@ function SupportTab({ property, language }: { property: Property; language: stri
       </div>
 
       <p className="mb-3 mt-6 text-[11px] font-semibold uppercase tracking-[0.16em] text-stone-500">
-        {t('support.host_title', '🤝 Direct Host Support')}
+        {upper(t('support.host_title', '🤝 Direct Host Support'))}
       </p>
       <HostContactCard property={property} />
 
       <GoogleReviewCard property={property} />
+
+      <a
+        href="/"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mx-auto mt-8 flex w-fit items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-medium text-stone-400 transition-colors hover:text-stone-600"
+      >
+        <HostkeyBadge size="xs" />
+        <span>
+          Powered by <span className="font-semibold text-stone-600">Hostkey</span>
+        </span>
+      </a>
     </div>
   );
 }
@@ -3517,7 +3531,7 @@ function BottomTabBar({ active, onChange, t }: { active: Tab; onChange: (tab: Ta
               )}
               <Icon className="h-5 w-5" style={{ color: isActive ? TURQUOISE : '#A8A29E' }} strokeWidth={isActive ? 2.2 : 1.8} />
               <span className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: isActive ? TURQUOISE_DARK : '#A8A29E' }}>
-                {t(tab.labelKey, tab.fallback)}
+                {upper(t(tab.labelKey, tab.fallback))}
               </span>
             </motion.button>
           );
@@ -3595,7 +3609,7 @@ export default function DashboardGrid({ property, places, onOpenAIChat }: Dashbo
       {tabState.tab !== 'home' && (
         <div className="sticky top-0 z-30 flex items-center justify-between border-b border-stone-200/60 bg-[#F7F4EC]/90 px-5 py-4 backdrop-blur-xl">
           <h2 className="text-lg font-semibold uppercase tracking-tight text-stone-900">
-            {t(TABS.find((tb) => tb.key === tabState.tab)?.labelKey ?? '', TABS.find((tb) => tb.key === tabState.tab)?.fallback ?? '')}
+            {upper(t(TABS.find((tb) => tb.key === tabState.tab)?.labelKey ?? '', TABS.find((tb) => tb.key === tabState.tab)?.fallback ?? ''))}
           </h2>
           <LanguageSwitcher variant="onLight" />
         </div>
