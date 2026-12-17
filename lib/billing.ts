@@ -1,5 +1,6 @@
 /**
- * Ενιαίο μοντέλο συνδρομής Hostkey (ανά κατάλυμα, χωρίς δωρεάν δοκιμή).
+ * Ενιαίο μοντέλο συνδρομής Hostkey (ανά κατάλυμα, χωρίς αυτόματη δωρεάν δοκιμή).
+ * Ένας μήνας δωρεάν δίνεται μόνο με κωδικό προσφοράς (promotion code) στο Stripe Checkout.
  * Αυτό το αρχείο δεν περιέχει μυστικά και χρησιμοποιείται τόσο στον client όσο και στον server.
  */
 
@@ -23,9 +24,20 @@ export function isBillingInterval(value: unknown): value is BillingInterval {
   return value === 'month' || value === 'year';
 }
 
-/** Μόνο η κατάσταση `active` δίνει πρόσβαση — δεν υπάρχει δωρεάν δοκιμή (trialing). */
+/**
+ * Καταστάσεις Stripe που δίνουν πρόσβαση/δημοσίευση:
+ * - `active`: πληρωμένη συνδρομή ή πρώτος μήνας με 100% έκπτωση από κωδικό προσφοράς (τιμολόγιο €0).
+ * - `trialing`: δωρεάν περίοδος (π.χ. 30 ημέρες) που ξεκίνησε από τη «Δημοσίευση καταλύματος».
+ * Όλες οι υπόλοιπες (past_due, unpaid, canceled, incomplete, incomplete_expired, paused) κλειδώνουν τη δημοσίευση.
+ */
+export const ACCESS_GRANTING_STATUSES = ['active', 'trialing'] as const;
+
 export function isActiveSubscriptionStatus(status: string | null | undefined): boolean {
-  return status === 'active';
+  return status === 'active' || status === 'trialing';
+}
+
+export function isTrialingStatus(status: string | null | undefined): boolean {
+  return status === 'trialing';
 }
 
 export function formatEuro(cents: number): string {

@@ -4,7 +4,7 @@
 create table if not exists public.host_subscriptions (
   user_id                uuid primary key references auth.users (id) on delete cascade,
   subscription_status    text        not null default 'incomplete',  -- active | past_due | canceled | unpaid | incomplete | ...
-  plan_tier              text        not null default 'free',        -- 'pro' όταν η συνδρομή είναι active
+  plan_tier              text        not null default 'free',        -- 'pro' όταν η συνδρομή είναι active ή trialing (δωρεάν μήνας με κωδικό)
   billing_interval       text        check (billing_interval in ('month', 'year')),
   quantity               integer     check (quantity is null or quantity >= 0),  -- πλήθος καταλυμάτων που καλύπτονται
   stripe_customer_id     text,

@@ -816,7 +816,7 @@ function publishStatusHint(status: string | null | undefined, active: boolean, c
     case 'incomplete_expired':
       return 'Η συνδρομή σας έχει λήξει. Δημοσιεύστε ξανά για να ενεργοποιηθούν οι οδηγοί σας.';
     default:
-      return 'Μπορείτε να επεξεργαστείτε και να αποθηκεύσετε ελεύθερα. Η δημοσίευση κοστίζει €5/μήνα ή €50/έτος ανά κατάλυμα.';
+      return 'Μπορείτε να επεξεργαστείτε και να αποθηκεύσετε ελεύθερα. Η δημοσίευση κοστίζει €5/μήνα ή €50/έτος ανά κατάλυμα — με κωδικό προσφοράς ο πρώτος μήνας είναι δωρεάν.';
   }
 }
 
@@ -977,8 +977,10 @@ export default function AdminPage() {
       }
       if (cancelled) return;
 
-      if (sessionId && isActiveSubscriptionStatus(row?.subscription_status)) {
-        pushToast('success', 'Η πληρωμή ολοκληρώθηκε — το κατάλυμά σας δημοσιεύτηκε και ο οδηγός είναι πλέον live!');
+      if (sessionId && row?.subscription_status === 'trialing') {
+        pushToast('success', 'Ο δωρεάν μήνας ξεκίνησε — το κατάλυμά σας δημοσιεύτηκε και ο οδηγός είναι πλέον live!');
+      } else if (sessionId && isActiveSubscriptionStatus(row?.subscription_status)) {
+        pushToast('success', 'Η συνδρομή ενεργοποιήθηκε — το κατάλυμά σας δημοσιεύτηκε και ο οδηγός είναι πλέον live!');
       } else if (sessionId) {
         pushToast('error', 'Η πληρωμή επεξεργάζεται ακόμη. Ανανεώστε τη σελίδα σε λίγο για να δείτε την κατάσταση δημοσίευσης.');
       } else if (params.get('canceled') === 'true') {
@@ -1591,12 +1593,19 @@ export default function AdminPage() {
               </div>
               <div>
                 <p className="text-sm font-bold text-stone-900">
-                  Ενεργή Συνδρομή · {subscription?.billing_interval === 'year' ? 'Ετήσιο' : 'Μηνιαίο'} πλάνο
+                  {subscription?.subscription_status === 'trialing' ? 'Δωρεάν περίοδος' : 'Ενεργή Συνδρομή'} ·{' '}
+                  {subscription?.billing_interval === 'year' ? 'Ετήσιο' : 'Μηνιαίο'} πλάνο
                 </p>
                 <p className="text-xs text-stone-500">
                   Καλύπτει {coveredProperties} {coveredProperties === 1 ? 'κατάλυμα' : 'καταλύματα'} ({propertyList.length} σε χρήση)
                   {subscription?.current_period_end &&
-                    ` · ${subscription.cancel_at_period_end ? 'Λήγει' : 'Ανανέωση'} ${new Date(subscription.current_period_end).toLocaleDateString('el-GR')}`}
+                    ` · ${
+                      subscription.cancel_at_period_end
+                        ? 'Λήγει'
+                        : subscription.subscription_status === 'trialing'
+                          ? 'Δωρεάν έως, πρώτη χρέωση'
+                          : 'Ανανέωση'
+                    } ${new Date(subscription.current_period_end).toLocaleDateString('el-GR')}`}
                 </p>
               </div>
             </div>
