@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, CreditCard, Loader2, Minus, Plus, ShieldCheck, Sparkles } from 'lucide-react';
+import { Check, CreditCard, Loader2, Minus, Plus, ShieldCheck, Sparkles, Tag } from 'lucide-react';
 import {
   MAX_PROPERTY_QUANTITY,
   PRICE_PER_PROPERTY_CENTS,
@@ -39,7 +39,7 @@ function statusMessage(status?: string | null): string | null {
     case 'incomplete':
       return 'Η πληρωμή της συνδρομής δεν ολοκληρώθηκε. Δοκιμάστε ξανά.';
     case 'paused':
-      return 'Η συνδρομή σας είναι σε παύση.';
+      return 'Η συνδρομή σας είναι σε παύση (π.χ. έληξε η δωρεάν περίοδος χωρίς τρόπο πληρωμής).';
     default:
       return null;
   }
@@ -188,7 +188,19 @@ export default function SubscriptionPaywall({
                 Εξοικονόμηση {formatEuro(yearlySavings)} τον χρόνο σε σχέση με το μηνιαίο πλάνο ({formatEuro(monthlyTotal * 12)}).
               </p>
             )}
-            <p className="mt-1 text-[11px] text-emerald-900/70">Χωρίς δωρεάν δοκιμή — η χρέωση ξεκινά άμεσα.</p>
+            <p className="mt-1 text-[11px] text-emerald-900/70">
+              Χωρίς αυτόματη δωρεάν δοκιμή — η χρέωση ξεκινά άμεσα, εκτός αν χρησιμοποιήσετε κωδικό προσφοράς.
+            </p>
+          </div>
+
+          {/* Κωδικός προσφοράς — εισάγεται στη σελίδα πληρωμής του Stripe */}
+          <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3">
+            <Tag className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <p className="text-xs leading-relaxed text-amber-950">
+              <span className="font-bold">Έχετε κωδικό προσφοράς;</span> Πατήστε «Προσθήκη κωδικού προσφοράς» στη σελίδα
+              πληρωμής του Stripe. Με κωδικό 1 μήνα δωρεάν, ο δωρεάν μήνας ξεκινά από τη δημοσίευση και το κατάλυμα γίνεται
+              live αμέσως. Η κάρτα σας χρεώνεται μόνο μετά το τέλος του δωρεάν μήνα.
+            </p>
           </div>
 
           <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">

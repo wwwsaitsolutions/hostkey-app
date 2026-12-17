@@ -10,7 +10,12 @@ export const dynamic = 'force-dynamic';
  * Body: { billingInterval: 'month' | 'year', propertyCount?: number, propertyId?: string }
  * Headers: Authorization: Bearer <Supabase access token>
  *
- * Δημιουργεί Stripe Checkout για την ενιαία συνδρομή ανά κατάλυμα (χωρίς δωρεάν δοκιμή).
+ * Δημιουργεί Stripe Checkout για την ενιαία συνδρομή ανά κατάλυμα, όταν ο οικοδεσπότης πατά «Δημοσίευση καταλύματος».
+ * - Τιμή: €5/μήνα ή €50/έτος ανά κατάλυμα. Χωρίς αυτόματη δωρεάν δοκιμή όταν δεν χρησιμοποιείται κωδικός.
+ * - Κωδικοί προσφοράς: ενεργοί (allow_promotion_codes). Ένα coupon 100% με διάρκεια «once» στο Stripe
+ *   δίνει δωρεάν τον πρώτο μήνα, που ξεκινά τη στιγμή ολοκλήρωσης του Checkout (η συνδρομή γίνεται αμέσως `active`).
+ * - Η κάρτα ζητείται πάντα (payment_method_collection: 'always'), ακόμη κι αν το πρώτο τιμολόγιο είναι €0,
+ *   ώστε η χρέωση να συνεχίσει αυτόματα μετά τον δωρεάν μήνα — αλλιώς η συνδρομή γίνεται past_due/canceled και κλειδώνει.
  */
 export async function POST(req: Request) {
   try {
@@ -75,7 +80,9 @@ export async function POST(req: Request) {
       ...(customerId ? { customer: customerId } : { customer_email: user.email ?? undefined }),
       metadata,
       subscription_data: { metadata },
+      // Κωδικοί προσφοράς (π.χ. 1 μήνας δωρεάν) εισάγονται απευθείας στη σελίδα του Stripe Checkout.
       allow_promotion_codes: true,
+      payment_method_collection: 'always',
       locale: 'el',
       success_url: `${appUrl}/admin?session_id={CHECKOUT_SESSION_ID}&upgraded=true`,
       cancel_url: `${appUrl}/admin?canceled=true`,

@@ -44,14 +44,18 @@ export async function POST(req: Request) {
 
       case 'customer.subscription.created':
       case 'customer.subscription.updated':
-      case 'customer.subscription.deleted': {
+      case 'customer.subscription.deleted':
+      case 'customer.subscription.paused':
+      case 'customer.subscription.resumed':
+      case 'customer.subscription.trial_will_end': {
         const subscription = event.data.object as Stripe.Subscription;
         await syncSubscriptionToSupabase(subscription.id);
         break;
       }
 
       case 'invoice.paid':
-      case 'invoice.payment_failed': {
+      case 'invoice.payment_failed':
+      case 'invoice.payment_action_required': {
         const invoice = event.data.object as Stripe.Invoice;
         const subscriptionId = subscriptionIdFromInvoice(invoice);
         if (subscriptionId) await syncSubscriptionToSupabase(subscriptionId);
